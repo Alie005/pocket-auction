@@ -1,0 +1,12 @@
+FIXES
+1. Title Screen
+redesign the entire page. [the backdrop, floating auction items, game title]
+
+2. Auction Landing Page. 
+do some final touches. [the profile, game logo, coins,items bounding box, text displayed around, rivals and rival styles button]
+
+3. My collection
+redesign the structure. introduce a hero item panel for investment and other actions on items.
+we need to balance the game to make this section relevant.
+
+4. the whole game should be packed in a square interface. and resizes as screens get bigger.
