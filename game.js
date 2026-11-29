@@ -25,8 +25,9 @@ const wset=k=>{const o=[];while(o.length<k)o.push(pick(Object.keys(ITEMS).filter
 
 /* ---------- profile / persistence ---------- */
 const KEY='pocketAuction.v2';
-const DEF={name:'',av:0,gold:30,xp:0,owned:{},matches:0,wins:0,pts:0,league:{Alex:14,Zuri:11,Mwangi:9,Njeri:6},h2h:{},hist:[],theme:'crimson',themes:['crimson'],sfx:true,auto:true,timer:15,rivals:3,hard:false,featured:null};
+const DEF={name:'',av:0,gold:30,xp:0,owned:{},matches:0,wins:0,pts:0,league:{Alex:14,Zuri:11,Mwangi:9,Njeri:6},h2h:{},hist:[],theme:'crimson',themes:['crimson'],sfx:true,auto:true,timer:15,rivals:3,hard:false,rivalStyle:'calm',featured:null};
 let P;try{P=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){P=Object.assign({},DEF)}
+P.rivalStyle=P.rivalStyle|| (P.hard?'sharp':'calm');
 if(!P.featured)P.featured=wset(4);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(P))}catch(e){}};
 const lvl=()=>1+Math.floor(P.xp/50);
@@ -37,8 +38,8 @@ function beep(f,d=.08,t='sine',v=.06){if(!P.sfx)return;try{AC=AC||new(window.Aud
 const sfx={tick:()=>beep(880,.05,'square',.025),last:()=>beep(1320,.14,'square',.05),gavel:()=>{beep(150,.22,'triangle',.25);beep(90,.3,'sine',.2)},win:()=>[523,659,784,1046].forEach((f,i)=>setTimeout(()=>beep(f,.22,'triangle',.07),i*120)),tap:()=>beep(600,.05,'triangle',.04)};
 
 /* ---------- shell ---------- */
-let screen='title',tab='auction',G=null,modal=null;
-function show(s,t){screen=s;if(t)tab=t;modal=null;render()}
+let screen='title',tab='auction',G=null,modal=null,profileOpen=false,controlOpen=null;
+function show(s,t){screen=s;if(t)tab=t;modal=null;profileOpen=false;controlOpen=null;render()}
 function openModal(m){modal=m;if(screen==='match'){const o=document.getElementById('mod');if(o)o.remove();$app.insertAdjacentHTML('beforeend',`<div id="mod">${modalHTML()}</div>`)}else render()}
 function closeModal(){modal=null;const o=document.getElementById('mod');if(o)o.remove();if(screen!=='match')render()}
 function render(){
@@ -61,17 +62,18 @@ function profile(){return `<main class="reg"><div class="ticket"><img class="log
 function lobby(){
  const tabs=[['auction','nav_auction','Auction'],['collection','nav_book','My Collection'],['friends','nav_friends','Friends'],['league','nav_trophy','Leagues'],['shop','nav_shop','Shop']];
  const body={auction:lobbyAuction,collection:lobbyCollection,friends:lobbyFriends,league:lobbyLeague,shop:lobbyShop}[tab]();
- return `<main class="lobby">${topbar()}<section class="lbody">${body}</section><nav class="nav">${tabs.map(([k,i,n])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}">${ic(i)}<span>${n}</span></button>`).join('')}</nav></main>`}
+ return `<main class="lobby">${topbar()}<section class="lbody lbody-${tab}">${body}</section><nav class="nav">${tabs.map(([k,i,n])=>`<button class="${tab===k?'on':''}" data-a="tab" data-v="${k}">${ic(i)}<span>${n}</span></button>`).join('')}</nav></main>`}
 function lobbyAuction(){
  const last=P.hist[0];
- return `<div class="card prof2"><span class="mini big">${avatarSVG(P.av)}</span><div><b>${P.name}</b><small>Level ${lvl()} · ${P.xp%50}/50 XP</small></div></div>
- <div class="card hero2"><h2>Next Auction</h2><p>Today’s catalogue: every lot is drawn from these four treasures.</p>
- <div class="shelf">${P.featured.map(t=>`<figure><img src="${img(t)}" alt="${ITEMS[t].n}"><figcaption>${ITEMS[t].s}</figcaption></figure>`).join('')}</div>
- <div class="opts"><div><small>Rivals</small><div class="seg">${[1,2,3].map(n=>`<button class="${P.rivals===n?'on':''}" data-a="rivals" data-v="${n}">${n}</button>`).join('')}</div></div>
- <div><small>Rival style</small><div class="seg">${[['Calm',0],['Sharp',1]].map(([l,v])=>`<button class="${+P.hard===v?'on':''}" data-a="hard" data-v="${v}">${l}</button>`).join('')}</div></div></div>
- <button class="btn big" data-a="play">${ic('gavel_btn','bi')}Enter the auction hall</button></div>
- <div class="card"><h3>Your career</h3><div class="stats"><div><b>${P.matches}</b><small>Matches</small></div><div><b>${P.wins}</b><small>Wins</small></div><div><b>${P.pts}</b><small>League pts</small></div><div><b>${Object.values(P.owned).reduce((a,b)=>a+b,0)}</b><small>Items won</small></div></div>
- ${last?`<p class="note">Last match: ${last.rank===1?'Won':'Finished #'+last.rank} with ${last.score} pts (+${last.gold} gold)</p>`:'<p class="note">No matches yet. Your first win is waiting.</p>'}</div>`}
+ const moving=[...P.featured].sort(()=>Math.random()-.5),rolling=[...moving,...moving,...moving];
+ const styleOptions=[['Calm & measured','calm'],['Sharp & competitive','sharp'],['Bold bluffer','bluffer'],['Careful strategist','cautious']];
+ const styleLabel=(styleOptions.find(x=>x[1]===P.rivalStyle)||styleOptions[0])[0];
+ const career=profileOpen?`<div id="career-popover" class="profile-popover" role="dialog" aria-label="${P.name}'s career"><h3>${P.name}'s career</h3><div class="stats"><div><b>${P.matches}</b><small>Matches</small></div><div><b>${P.wins}</b><small>Wins</small></div><div><b>${P.pts}</b><small>League pts</small></div><div><b>${Object.values(P.owned).reduce((a,b)=>a+b,0)}</b><small>Items won</small></div></div>${last?`<p class="note">Last match: ${last.rank===1?'Won':'Finished #'+last.rank} with ${last.score} pts (+${last.gold} gold)</p>`:'<p class="note">No matches yet. Your first win is waiting.</p>'}</div>`:'';
+ return `<div class="profile-anchor"><button class="profile-pfp" data-a="toggleprofile" aria-label="Show ${P.name}'s profile" aria-expanded="${profileOpen}" aria-controls="career-popover"><span class="mini big">${avatarSVG(P.av)}</span></button><div class="prof-copy"><b>${P.name}</b><small>Level ${lvl()} · ${P.xp%50}/50 XP</small></div>${career}</div>
+ <div class="card hero2"><div class="hero-heading"><div><span class="eyebrow">The next lot is waiting</span><h2>Next Auction</h2><p>Choose your table before entering the hall.</p></div><span class="lot-count">${P.rivals+1} players</span></div>
+ <div class="shelf" aria-label="Rolling auction items"><div class="shelf-track">${rolling.map((t,i)=>`<figure style="--i:${i}"><img src="${img(t)}" alt="${ITEMS[t].n}"><figcaption>${ITEMS[t].s}</figcaption></figure>`).join('')}</div></div>
+ <div class="auction-controls"><div class="control-pills"><div class="control-group"><button class="control-pill" data-a="togglecontrol" data-v="rivals" aria-expanded="${controlOpen==='rivals'}">Rivals <b>${P.rivals}</b><span>⌄</span></button>${controlOpen==='rivals'?`<div class="control-panel slider-panel"><label for="rival-range"><span>Table size</span><b>${P.rivals+1} players</b></label><input id="rival-range" type="range" min="1" max="3" step="1" value="${P.rivals}" data-a="rivals"><div class="range-labels"><span>1 rival</span><span>3 rivals</span></div></div>`:''}</div><div class="control-group"><button class="control-pill" data-a="togglecontrol" data-v="style" aria-expanded="${controlOpen==='style'}">Rival style <b>${styleLabel}</b><span>⌄</span></button>${controlOpen==='style'?`<div class="control-panel style-panel"><label for="style-select">How they play</label><select id="style-select" data-a="style">${styleOptions.map(([label,value])=>`<option value="${value}" ${P.rivalStyle===value?'selected':''}>${label}</option>`).join('')}</select></div>`:''}</div></div></div>
+ <button class="btn big" data-a="play">${ic('gavel_btn','bi')}Enter the auction hall</button></div>`}
 function lobbyCollection(){
  const tot=Object.keys(ITEMS).filter(t=>P.owned[t]).length;
  return `<div class="card"><h2>My Collection</h2><p>${tot} of ${Object.keys(ITEMS).length} treasures discovered. Win lots in auctions to fill the cabinet.</p></div>
@@ -231,7 +233,7 @@ const ACT={
  start(){sfx.tap();P.name?show('lobby','auction'):(draft={name:'',av:0},show('profile'))},
  pickav(v){draft.name=document.getElementById('nm').value;draft.av=+v;render();document.getElementById('nm').focus()},
  register(){const n=document.getElementById('nm').value.trim();if(!n){document.getElementById('nm').focus();return}P.name=n;P.av=draft.av;save();show('lobby','auction')},
- tab(v){tab=v;render()},rivals(v){P.rivals=+v;save();render()},hard(v){P.hard=!!+v;save();render()},
+ tab(v){tab=v;profileOpen=false;controlOpen=null;render()},toggleprofile(){profileOpen=!profileOpen;render()},togglecontrol(v){controlOpen=controlOpen===v?null:v;render()},rivals(v){P.rivals=Math.max(1,Math.min(3,+v));save();render()},style(v){P.rivalStyle=v;P.hard=v!=='calm'&&v!=='cautious';save();render()},hard(v){P.hard=!!+v;P.rivalStyle=P.hard?'sharp':'calm';save();render()},
  play(){startMatch()},again(){startMatch()},lobby(){show('lobby','auction')},
  theme(v){if(P.themes.includes(v))P.theme=v;else if(P.gold>=THEMES[v].cost){P.gold-=THEMES[v].cost;P.themes.push(v);P.theme=v}save();render()},
  help(){openModal('help')},settings(){openModal('settings')},
@@ -247,6 +249,7 @@ const ACT={
  next(){if(G.state==='result')nextRound()}
 };
 function bidUp(){const me=G.players[G.me];document.getElementById('bidv').textContent=G.bid;document.getElementById('leftv').textContent=me.coins-G.bid}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.dataset.v)});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||b.matches('input,select'))return;const f=ACT[b.dataset.a];if(f)f(b.dataset.v??b.value)});
+document.addEventListener('change',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;const f=ACT[b.dataset.a];if(f)f(b.value)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='nm')ACT.register()});
 render();
